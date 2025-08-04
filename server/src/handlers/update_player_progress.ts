@@ -1,20 +1,54 @@
 
+import { db } from '../db';
+import { playerProgressTable } from '../db/schema';
 import { type UpdatePlayerProgressInput, type PlayerProgress } from '../schema';
+import { eq } from 'drizzle-orm';
 
-export async function updatePlayerProgress(input: UpdatePlayerProgressInput): Promise<PlayerProgress> {
-  // This is a placeholder declaration! Real code should be implemented here.
-  // The goal of this handler is updating existing player progress record
-  // when a student completes an activity or improves their score.
-  return Promise.resolve({
-    id: input.id,
-    player_name: '', // Will be fetched from existing record
-    level_id: 0, // Will be fetched from existing record
-    activity_id: 0, // Will be fetched from existing record
-    is_completed: input.is_completed ?? false,
-    score: input.score ?? 0,
-    attempts: input.attempts ?? 1,
-    time_spent_seconds: input.time_spent_seconds ?? 0,
-    completed_at: input.is_completed ? new Date() : null,
-    created_at: new Date() // Will be fetched from existing record
-  } as PlayerProgress);
-}
+export const updatePlayerProgress = async (input: UpdatePlayerProgressInput): Promise<PlayerProgress> => {
+  try {
+    // First, check if the record exists
+    const existingRecord = await db.select()
+      .from(playerProgressTable)
+      .where(eq(playerProgressTable.id, input.id))
+      .execute();
+
+    if (existingRecord.length === 0) {
+      throw new Error(`Player progress record with id ${input.id} not found`);
+    }
+
+    // Build update object with only provided fields
+    const updateData: any = {};
+    
+    if (input.is_completed !== undefined) {
+      updateData.is_completed = input.is_completed;
+      // Set completed_at when marking as completed
+      if (input.is_completed) {
+        updateData.completed_at = new Date();
+      }
+    }
+    
+    if (input.score !== undefined) {
+      updateData.score = input.score;
+    }
+    
+    if (input.attempts !== undefined) {
+      updateData.attempts = input.attempts;
+    }
+    
+    if (input.time_spent_seconds !== undefined) {
+      updateData.time_spent_seconds = input.time_spent_seconds;
+    }
+
+    // Update the record
+    const result = await db.update(playerProgressTable)
+      .set(updateData)
+      .where(eq(playerProgressTable.id, input.id))
+      .returning()
+      .execute();
+
+    return result[0];
+  } catch (error) {
+    console.error('Player progress update failed:', error);
+    throw error;
+  }
+};
